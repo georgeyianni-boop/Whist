@@ -121,6 +121,14 @@
   .winner { text-align: center; font-size: 1.3rem; font-weight: 800; margin: 4px 0 12px; }
   .winner .trophy { font-size: 2.4rem; display: block; }
   .hidden { display: none !important; }
+  .tabs { display: flex; gap: 4px; background: var(--chip); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-bottom: 16px; }
+  .tabs button { flex: 1; border: 0; background: none; padding: 9px; border-radius: 9px; color: var(--muted); font-weight: 600; }
+  .tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  table.ov td { padding: 6px 3px; }
+  tr.cur td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  tr.cur td.h b { color: var(--accent); }
+  tr.up td { color: var(--muted); }
+  td .d { display: inline-block; font-size: .65rem; font-weight: 700; padding: 0 4px; border-radius: 4px; background: var(--accent); color: #fff; }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
   .actions button { flex: 1; }
   details summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
@@ -188,10 +196,64 @@
 
 
   // ---------- Render ----------
+  let tab = 'play';
+  try { tab = sessionStorage.getItem(KEY + '-tab') || 'play'; } catch {}
+  const setTabMemo = () => { try { sessionStorage.setItem(KEY + '-tab', tab); } catch {} };
+
+  function renderOverview() {
+    setTabMemo();
+    const played = S.hands.length;
+    const run = [0, 0, 0, 0];
+    const rows = SIZES.map((n, i) => {
+      const dealer = i < played ? S.hands[i].dealer : dealerOf(i);
+      const trump = i < played ? S.hands[i].trump : trumpFor(i);
+      const isCur = S.phase === 'play' && i === played;
+      const cls = i < played ? '' : isCur ? 'cur' : 'up';
+      const cells = [0, 1, 2, 3].map(p => {
+        const dTag = p === dealer ? ' <span class="d">D</span>' : '';
+        if (i < played) {
+          const h = S.hands[i];
+          const sc = handScore(h.bids[p], h.tricks[p]);
+          run[p] += sc;
+          const made = h.bids[p] === h.tricks[p];
+          return `<td class="${made ? 'made' : ''}"><b>${sc}</b>${dTag}<span class="bt">${h.tricks[p]}/${h.bids[p]} · Σ${run[p]}</span></td>`;
+        }
+        if (isCur && S.cur && S.cur.bids[p] !== null) {
+          return `<td>–${dTag}<span class="bt">bid ${S.cur.bids[p]}</span></td>`;
+        }
+        return `<td>–${dTag}</td>`;
+      }).join('');
+      return `<tr class="${cls}"><td class="h"><b>${i + 1}</b> · ${n} ${suitLabel(trump)}</td>${cells}</tr>`;
+    }).join('');
+    const t = totals();
+    app.innerHTML = `
+      <section class="card">${standingsHTML()}</section>
+      <section class="card">
+        <h2>All hands</h2>
+        <p class="sub">${played} of ${HANDS} played${S.phase === 'play' ? ` · hand ${played + 1} is highlighted` : ''}</p>
+        <div class="tablewrap"><table class="ov">
+          <thead><tr><th style="text-align:left">Hand · cards</th>${S.players.map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead>
+          <tbody>${rows}<tr class="total"><td class="h">Total</td>${t.map(x => `<td>${x}</td>`).join('')}</tr></tbody>
+        </table></div>
+        <p class="sub" style="margin:8px 0 0">Big number = points for that hand. Small: tricks won / bid · running total. D = dealer. Green = bid made.</p>
+      </section>`;
+  }
+
   function render() {
+    if (tab === 'play') setTabMemo();
     $('#menuNew').classList.toggle('hidden', S.phase === 'setup');
     if (S.phase === 'setup') renderSetup();
-    else renderGame();
+    else {
+      if (tab === 'overview') renderOverview();
+      else renderGame();
+      app.insertAdjacentHTML('afterbegin', `<div class="tabs" role="tablist">
+        <button type="button" role="tab" data-tab="play" class="${tab === 'play' ? 'on' : ''}">${S.phase === 'done' ? 'Result' : 'Current hand'}</button>
+        <button type="button" role="tab" data-tab="overview" class="${tab === 'overview' ? 'on' : ''}">All hands</button>
+      </div>`);
+      app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
+        tab = b.dataset.tab; render(); window.scrollTo({ top: 0 });
+      });
+    }
     save();
   }
 
