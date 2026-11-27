@@ -144,7 +144,10 @@
     { id: 'D', sym: '♦', name: 'Diamonds', red: true },
     { id: 'N', sym: 'NT', name: 'No trumps', red: false },
   ];
-  const TRICKS = 13;
+  // 13 cards down to 1, then 1 back up to 13.
+  const SIZES = [...Array(13)].map((_, i) => 13 - i).concat([...Array(13)].map((_, i) => i + 1));
+  const HANDS = SIZES.length;
+  const cardsFor = i => SIZES[i];
   const trumpFor = i => {
     const seq = ['H', 'C', 'D', 'S', 'N'];
     return seq[i % seq.length];
@@ -154,7 +157,7 @@
   const defaultState = () => ({
     phase: 'setup',
     players: ['', '', '', ''],
-    settings: { hands: 12, bonus: 10, hook: true },
+    settings: { bonus: 10, hook: true },
     firstDealer: 0,
     hands: [],
     cur: null,
@@ -207,15 +210,14 @@
       </section>
       <section class="card">
         <h2>Rules</h2>
-        <div class="row">
-          <div><label for="hands">Number of hands</label><input type="number" id="hands" min="1" max="52" inputmode="numeric" value="${st.hands}"></div>
-          <div><label for="bonus">Bonus for exact bid</label><input type="number" id="bonus" min="0" max="100" inputmode="numeric" value="${st.bonus}"></div>
-        </div>
-        <label class="check"><input type="checkbox" id="hook" ${st.hook ? 'checked' : ''}> Dealer can't make total bids equal 13</label>
+        <p class="sub" style="margin:0">${HANDS} hands: 13 cards each down to 1, then back up from 1 to 13.</p>
+        <label for="bonus">Bonus for exact bid</label><input type="number" id="bonus" min="0" max="100" inputmode="numeric" value="${st.bonus}">
+        <label class="check"><input type="checkbox" id="hook" ${st.hook ? 'checked' : ''}> Dealer can't make total bids equal the number of tricks</label>
         <details style="margin-top:14px">
           <summary>How scoring works</summary>
           <ul>
-            <li>Each player is dealt 13 cards. Starting left of the dealer, everyone declares how many tricks they'll win. The dealer declares last.</li>
+            <li>Hand 1 is 13 cards each, then one fewer card each hand down to 1, then back up to 13 (${HANDS} hands).</li>
+            <li>Starting left of the dealer, everyone declares how many tricks they'll win. The dealer declares last.</li>
             <li>Trumps rotate each hand: <span class="red">♥</span> Hearts, ♣ Clubs, <span class="red">♦</span> Diamonds, ♠ Spades, No trumps, and repeat.</li>
             <li>The deal passes to the left each hand, and the player left of the dealer leads.</li>
             <li>Score 1 point per trick won, plus the bonus if you win exactly what you declared.</li>
@@ -236,7 +238,6 @@
       S.players = S.players.map((n, i) => n || 'Player ' + (i + 1));
       S.firstDealer = +$('#fd').value;
       S.settings = {
-        hands: Math.max(1, Math.min(52, parseInt($('#hands').value) || 12)),
         bonus: Math.max(0, parseInt($('#bonus').value) || 0),
         hook: $('#hook').checked,
       };
@@ -264,11 +265,11 @@
       <section class="card">
         <h2>Score sheet</h2>
         <div class="tablewrap"><table>
-          <thead><tr><th style="text-align:left">Hand</th>${S.players.map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead>
+          <thead><tr><th style="text-align:left">Cards</th>${S.players.map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead>
           <tbody>
             ${S.hands.map((h, i) => `
               <tr>
-                <td class="h">${i + 1} ${suitLabel(h.trump)}</td>
+                <td class="h">${h.cards ?? cardsFor(i)} ${suitLabel(h.trump)}</td>
                 ${[0,1,2,3].map(p => {
                   const made = h.bids[p] === h.tricks[p];
                   return `<td class="${made ? 'made' : ''}"><b>${handScore(h.bids[p], h.tricks[p])}</b><span class="bt">${h.tricks[p]}/${h.bids[p]}${h.dealer === p ? ' D' : ''}</span></td>`;
@@ -285,6 +286,7 @@
   function renderGame() {
     if (S.phase === 'done') return renderDone();
     const idx = S.hands.length;
+    const N = cardsFor(idx);
     const dealer = dealerOf(idx);
     const c = S.cur;
     if (c.step !== 'tricks') c.step = 'bid';
@@ -298,17 +300,17 @@
       const total = sum(c.bids);
       const allIn = bidsIn === 4;
       const othersIn = order.slice(0, 3).every(p => c.bids[p] !== null);
-      const forbidden = S.settings.hook && othersIn ? TRICKS - sum(order.slice(0, 3).map(p => c.bids[p])) : null;
-      const hookBroken = S.settings.hook && allIn && total === TRICKS;
+      const forbidden = S.settings.hook && othersIn ? N - sum(order.slice(0, 3).map(p => c.bids[p])) : null;
+      const hookBroken = S.settings.hook && allIn && total === N;
       body = `
         <section class="card">
-          <h2>Hand ${idx + 1} of ${S.settings.hands} — Declarations</h2>
+          <h2>Hand ${idx + 1} of ${HANDS} — ${N} card${N === 1 ? '' : 's'}</h2>
           <div class="trumpbar">Trumps: ${suitLabel(trump)} <b>${suitName(trump)}</b></div>
           <p class="sub">${esc(S.players[dealer])} deals. ${esc(S.players[order[0]])} declares first and leads.</p>
           ${order.map((p, k) => {
             const v = c.bids[p];
             const isDealer = p === dealer;
-            const note = isDealer && S.settings.hook && forbidden >= 0 && forbidden <= TRICKS
+            const note = isDealer && S.settings.hook && forbidden >= 0 && forbidden <= N
               ? `<small>Dealer — can't bid ${forbidden}</small>` : (isDealer ? '<small>Dealer — bids last</small>' : `<small>Bids ${['1st','2nd','3rd'][k]}</small>`);
             return `
             <div class="player">
@@ -316,13 +318,13 @@
               <div class="stepper">
                 <button type="button" data-bid="${p}" data-d="-1" ${v === null || v <= 0 ? (v === null ? '' : 'disabled') : ''} aria-label="Less">−</button>
                 <output>${v === null ? '–' : v}</output>
-                <button type="button" data-bid="${p}" data-d="1" ${v !== null && v >= TRICKS ? 'disabled' : ''} aria-label="More">+</button>
+                <button type="button" data-bid="${p}" data-d="1" ${v !== null && v >= N ? 'disabled' : ''} aria-label="More">+</button>
               </div>
             </div>`;
           }).join('')}
           <div class="status ${hookBroken ? 'warn' : ''}">
-            Total declared: <b>${total}</b> of ${TRICKS}${allIn && !hookBroken ? (total > TRICKS ? ' — over-bid' : ' — under-bid') : ''}
-            ${hookBroken ? `<br>The dealer must change their bid so the total isn't ${TRICKS}.` : ''}
+            Total declared: <b>${total}</b> of ${N}${allIn && !hookBroken ? (total > N ? ' — over-bid' : ' — under-bid') : ''}
+            ${hookBroken ? `<br>The dealer must change their bid so the total isn't ${N}.` : ''}
             ${!allIn ? `<br>Waiting for ${4 - bidsIn} more declaration${4 - bidsIn === 1 ? '' : 's'}.` : ''}
           </div>
         </section>
@@ -330,10 +332,10 @@
       `;
     } else {
       const total = sum(c.tricks);
-      const ok = total === TRICKS;
+      const ok = total === N;
       body = `
         <section class="card">
-          <h2>Hand ${idx + 1} — Tricks won</h2>
+          <h2>Hand ${idx + 1} — ${N} card${N === 1 ? '' : 's'} — Tricks won</h2>
           <div class="trumpbar">Trumps: ${suitLabel(trump)} <b>${suitName(trump)}</b></div>
           <p class="sub">Enter how many tricks each player actually took.</p>
           ${order.map(p => {
@@ -346,11 +348,11 @@
               <div class="stepper">
                 <button type="button" data-trick="${p}" data-d="-1" ${v <= 0 ? 'disabled' : ''} aria-label="Less">−</button>
                 <output>${v}</output>
-                <button type="button" data-trick="${p}" data-d="1" ${v >= TRICKS || total >= TRICKS ? 'disabled' : ''} aria-label="More">+</button>
+                <button type="button" data-trick="${p}" data-d="1" ${v >= N || total >= N ? 'disabled' : ''} aria-label="More">+</button>
               </div>
             </div>`;
           }).join('')}
-          <div class="status ${ok ? 'ok' : ''}">Tricks entered: <b>${total}</b> of ${TRICKS}${ok ? ' ✓' : ` — ${TRICKS - total} left`}</div>
+          <div class="status ${ok ? 'ok' : ''}">Tricks entered: <b>${total}</b> of ${N}${ok ? ' ✓' : ` — ${N - total} left`}</div>
           <div class="actions"><button type="button" id="backBid">← Change bids</button></div>
         </section>
         <button class="primary" id="score" ${!ok ? 'disabled' : ''}>Score hand ${idx + 1}</button>
@@ -363,23 +365,24 @@
 
   function wireGame(dealer) {
     const c = S.cur;
+    const N = cardsFor(S.hands.length);
     app.querySelectorAll('[data-bid]').forEach(b => b.onclick = () => {
       const p = +b.dataset.bid, d = +b.dataset.d;
       const v = c.bids[p];
-      c.bids[p] = v === null ? (d > 0 ? 0 : 0) : Math.max(0, Math.min(TRICKS, v + d));
+      c.bids[p] = v === null ? (d > 0 ? 0 : 0) : Math.max(0, Math.min(N, v + d));
       render();
     });
     app.querySelectorAll('[data-trick]').forEach(b => b.onclick = () => {
       const p = +b.dataset.trick, d = +b.dataset.d;
-      c.tricks[p] = Math.max(0, Math.min(TRICKS, c.tricks[p] + d));
+      c.tricks[p] = Math.max(0, Math.min(N, c.tricks[p] + d));
       render();
     });
     const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
     on('toTricks', () => { c.step = 'tricks'; render(); });
     on('backBid', () => { c.step = 'bid'; render(); });
     on('score', () => {
-      S.hands.push({ dealer, bids: [...c.bids], trump: trumpFor(S.hands.length), tricks: [...c.tricks] });
-      if (S.hands.length >= S.settings.hands) { S.phase = 'done'; S.cur = null; }
+      S.hands.push({ dealer, bids: [...c.bids], cards: N, trump: trumpFor(S.hands.length), tricks: [...c.tricks] });
+      if (S.hands.length >= HANDS) { S.phase = 'done'; S.cur = null; }
       else newHand();
       render();
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -403,13 +406,11 @@
         ${standingsHTML()}
         <p class="sub" style="margin:12px 0 0;text-align:center">Bids made: ${S.players.map((n, p) => `${esc(n)} ${madeCount[p]}/${S.hands.length}`).join(' · ')}</p>
         <div class="actions">
-          <button type="button" id="more">Play 4 more hands</button>
           <button type="button" id="again">Rematch</button>
         </div>
       </section>
       ${scoreTableHTML()}
     `;
-    $('#more').onclick = () => { S.settings.hands += 4; S.phase = 'play'; newHand(); render(); };
     $('#again').onclick = () => {
       S.firstDealer = (S.firstDealer + 1) % 4;
       S.hands = []; S.phase = 'play'; newHand(); render();
