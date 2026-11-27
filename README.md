@@ -1,0 +1,7 @@
+# Declaration Whist
+
+A single-page score tracker for 4-player Declaration Whist. Open `index.html` in any browser (works offline; the game is saved in the browser).
+
+- Set player names (clockwise), first dealer, number of hands, exact-bid bonus, and whether the dealer is barred from making total bids equal 13.
+- Each hand: enter declarations (dealer bids last), pick trumps (highest bidder chooses), then enter tricks won.
+- Scoring: 1 point per trick, plus the bonus for winning exactly the number declared.

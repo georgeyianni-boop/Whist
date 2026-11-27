@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<title>Declaration Whist</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --card: #ffffff;
+    --ink: #1c1917;
+    --muted: #78716c;
+    --line: #e7e5e4;
+    --felt: #166534;
+    --felt-ink: #ffffff;
+    --accent: #b45309;
+    --good: #15803d;
+    --bad: #b91c1c;
+    --red-suit: #dc2626;
+    --chip: #f5f5f4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0c0a09;
+      --card: #1c1917;
+      --ink: #f5f5f4;
+      --muted: #a8a29e;
+      --line: #292524;
+      --felt: #15803d;
+      --felt-ink: #ffffff;
+      --accent: #f59e0b;
+      --good: #4ade80;
+      --bad: #f87171;
+      --red-suit: #f87171;
+      --chip: #292524;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0c0a09; --card: #1c1917; --ink: #f5f5f4; --muted: #a8a29e; --line: #292524;
+    --felt: #15803d; --felt-ink: #fff; --accent: #f59e0b; --good: #4ade80; --bad: #f87171;
+    --red-suit: #f87171; --chip: #292524;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+  header {
+    background: var(--felt);
+    color: var(--felt-ink);
+    padding: 14px 16px;
+    padding-top: max(14px, env(safe-area-inset-top));
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  }
+  header h1 { font-size: 1.15rem; margin: 0; letter-spacing: .01em; }
+  header .suits { opacity: .85; margin-right: 6px; }
+  header button { background: rgba(255,255,255,.15); color: inherit; border: 0; }
+  main { max-width: 640px; margin: 0 auto; padding: 16px; padding-bottom: 48px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 16px; margin-bottom: 16px;
+  }
+  h2 { font-size: 1.05rem; margin: 0 0 12px; }
+  .sub { color: var(--muted); font-size: .9rem; margin: -6px 0 12px; }
+  label { display: block; font-size: .85rem; color: var(--muted); margin: 10px 0 4px; }
+  input[type=text], input[type=number], select {
+    width: 100%; font: inherit; color: var(--ink); background: var(--bg);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;
+  }
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; min-width: 0; }
+  button {
+    font: inherit; border-radius: 10px; padding: 10px 14px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--chip); color: var(--ink);
+  }
+  button.primary { background: var(--felt); color: var(--felt-ink); border-color: transparent; font-weight: 600; width: 100%; padding: 14px; }
+  button.primary:disabled { opacity: .45; cursor: not-allowed; }
+  button.link { background: none; border: 0; color: var(--accent); padding: 6px 0; }
+  .check { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: var(--ink); font-size: .95rem; }
+  .check input { width: 20px; height: 20px; }
+
+  .player {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 0; border-top: 1px solid var(--line);
+  }
+  .player:first-of-type { border-top: 0; }
+  .player .name { flex: 1; min-width: 0; }
+  .player .name b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .player .name small { color: var(--muted); }
+  .tag { display: inline-block; font-size: .7rem; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--accent); color: #fff; margin-left: 4px; vertical-align: 2px; }
+  .stepper { display: flex; align-items: center; gap: 6px; }
+  .stepper button { width: 44px; height: 44px; padding: 0; font-size: 1.3rem; line-height: 1; }
+  .stepper output { width: 34px; text-align: center; font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stepper button:disabled { opacity: .35; }
+
+  .status { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--chip); font-size: .92rem; }
+  .status.warn { color: var(--bad); }
+  .status.ok { color: var(--good); }
+
+  .suitpick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .suitpick button { font-size: 1.5rem; padding: 8px 0; }
+  .suitpick button small { display: block; font-size: .65rem; color: var(--muted); }
+  .suitpick button.sel { outline: 3px solid var(--felt); outline-offset: -3px; background: var(--card); }
+  .red { color: var(--red-suit); }
+
+  .standings { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .standing { background: var(--chip); border-radius: 10px; padding: 10px 6px; text-align: center; }
+  .standing .n { font-size: .8rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .standing .s { font-size: 1.5rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .standing.lead { outline: 2px solid var(--accent); }
+
+  .tablewrap { overflow-x: auto; margin: 0 -4px; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .9rem; }
+  th, td { padding: 7px 4px; text-align: center; border-bottom: 1px solid var(--line); }
+  th { font-size: .78rem; color: var(--muted); font-weight: 600; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td.h { color: var(--muted); font-size: .8rem; text-align: left; white-space: nowrap; }
+  td .bt { display: block; font-size: .72rem; color: var(--muted); }
+  td.made b { color: var(--good); }
+  tr.total td { font-weight: 800; border-bottom: 0; font-size: 1rem; }
+  .winner { text-align: center; font-size: 1.3rem; font-weight: 800; margin: 4px 0 12px; }
+  .winner .trophy { font-size: 2.4rem; display: block; }
+  .hidden { display: none !important; }
+  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+  .actions button { flex: 1; }
+  details summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+  details p, details li { font-size: .9rem; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1><span class="suits">♠<span style="color:#fca5a5">♥</span>♣<span style="color:#fca5a5">♦</span></span> Declaration Whist</h1>
+  <button id="menuNew" class="hidden" type="button">New game</button>
+</header>
+<main id="app"></main>
+
+<script>
+(() => {
+  const KEY = 'declaration-whist-v1';
+  const SUITS = [
+    { id: 'S', sym: '♠', name: 'Spades', red: false },
+    { id: 'H', sym: '♥', name: 'Hearts', red: true },
+    { id: 'C', sym: '♣', name: 'Clubs', red: false },
+    { id: 'D', sym: '♦', name: 'Diamonds', red: true },
+    { id: 'N', sym: 'NT', name: 'No trumps', red: false },
+  ];
+  const TRICKS = 13;
+
+  const defaultState = () => ({
+    phase: 'setup',
+    players: ['', '', '', ''],
+    settings: { hands: 12, bonus: 10, hook: true },
+    firstDealer: 0,
+    hands: [],
+    cur: null,
+  });
+
+  let S;
+  try { S = JSON.parse(localStorage.getItem(KEY)) || defaultState(); } catch { S = defaultState(); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+
+  const $ = (sel, el = document) => el.querySelector(sel);
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const app = $('#app');
+
+  const dealerOf = i => (S.firstDealer + i) % 4;
+  const bidOrder = dealer => [1, 2, 3, 4].map(k => (dealer + k) % 4); // dealer bids last
+  const sum = a => a.reduce((x, y) => x + (y ?? 0), 0);
+  const handScore = (bid, won) => won + (won === bid ? S.settings.bonus : 0);
+  const totals = () => [0, 1, 2, 3].map(p => sum(S.hands.map(h => handScore(h.bids[p], h.tricks[p]))));
+  const suitLabel = id => {
+    const s = SUITS.find(x => x.id === id);
+    if (!s) return '';
+    return s.red ? `<span class="red">${s.sym}</span>` : s.sym;
+  };
+
+  function newHand() {
+    S.cur = { bids: [null, null, null, null], trump: null, tricks: [0, 0, 0, 0], step: 'bid' };
+  }
+
+  // Highest bidder; ties go to the earliest bidder in order.
+  function topBidder(bids, dealer) {
+    let best = null;
+    for (const p of bidOrder(dealer)) if (best === null || bids[p] > bids[best]) best = p;
+    return best;
+  }
+
+  // ---------- Render ----------
+  function render() {
+    $('#menuNew').classList.toggle('hidden', S.phase === 'setup');
+    if (S.phase === 'setup') renderSetup();
+    else renderGame();
+    save();
+  }
+
+  function renderSetup() {
+    const p = S.players, st = S.settings;
+    app.innerHTML = `
+      <section class="card">
+        <h2>Players</h2>
+        <p class="sub">Enter names in seating order, going clockwise round the table.</p>
+        ${[0,1,2,3].map(i => `
+          <label for="p${i}">Seat ${i + 1}</label>
+          <input type="text" id="p${i}" maxlength="16" placeholder="Player ${i + 1}" value="${esc(p[i])}" autocomplete="off">
+        `).join('')}
+        <label for="fd">First dealer</label>
+        <select id="fd">${[0,1,2,3].map(i => `<option value="${i}" ${S.firstDealer === i ? 'selected' : ''}>${esc(p[i] || 'Player ' + (i + 1))}</option>`).join('')}</select>
+      </section>
+      <section class="card">
+        <h2>Rules</h2>
+        <div class="row">
+          <div><label for="hands">Number of hands</label><input type="number" id="hands" min="1" max="52" inputmode="numeric" value="${st.hands}"></div>
+          <div><label for="bonus">Bonus for exact bid</label><input type="number" id="bonus" min="0" max="100" inputmode="numeric" value="${st.bonus}"></div>
+        </div>
+        <label class="check"><input type="checkbox" id="hook" ${st.hook ? 'checked' : ''}> Dealer can't make total bids equal 13</label>
+        <details style="margin-top:14px">
+          <summary>How scoring works</summary>
+          <ul>
+            <li>Each player is dealt 13 cards. Starting left of the dealer, everyone declares how many tricks they'll win. The dealer declares last.</li>
+            <li>The highest bidder (ties: whoever bid first) picks trumps and leads.</li>
+            <li>Score 1 point per trick won, plus the bonus if you win exactly what you declared.</li>
+            <li>The deal passes to the left each hand. Highest total at the end wins.</li>
+          </ul>
+        </details>
+      </section>
+      <button class="primary" id="start">Start game</button>
+    `;
+    const syncNames = () => {
+      [0,1,2,3].forEach(i => S.players[i] = $('#p' + i).value.trim());
+      [...$('#fd').options].forEach((o, i) => o.textContent = S.players[i] || 'Player ' + (i + 1));
+      save();
+    };
+    [0,1,2,3].forEach(i => $('#p' + i).addEventListener('input', syncNames));
+    $('#start').onclick = () => {
+      syncNames();
+      S.players = S.players.map((n, i) => n || 'Player ' + (i + 1));
+      S.firstDealer = +$('#fd').value;
+      S.settings = {
+        hands: Math.max(1, Math.min(52, parseInt($('#hands').value) || 12)),
+        bonus: Math.max(0, parseInt($('#bonus').value) || 0),
+        hook: $('#hook').checked,
+      };
+      S.hands = [];
+      S.phase = 'play';
+      newHand();
+      render();
+    };
+  }
+
+  function standingsHTML() {
+    const t = totals();
+    const max = Math.max(...t);
+    const anyPlayed = S.hands.length > 0;
+    return `<div class="standings">${[0,1,2,3].map(p => `
+      <div class="standing ${anyPlayed && t[p] === max ? 'lead' : ''}">
+        <div class="n">${esc(S.players[p])}</div><div class="s">${t[p]}</div>
+      </div>`).join('')}</div>`;
+  }
+
+  function scoreTableHTML() {
+    if (!S.hands.length) return '';
+    const t = totals();
+    return `
+      <section class="card">
+        <h2>Score sheet</h2>
+        <div class="tablewrap"><table>
+          <thead><tr><th style="text-align:left">Hand</th>${S.players.map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${S.hands.map((h, i) => `
+              <tr>
+                <td class="h">${i + 1} ${suitLabel(h.trump)}</td>
+                ${[0,1,2,3].map(p => {
+                  const made = h.bids[p] === h.tricks[p];
+                  return `<td class="${made ? 'made' : ''}"><b>${handScore(h.bids[p], h.tricks[p])}</b><span class="bt">${h.tricks[p]}/${h.bids[p]}${h.dealer === p ? ' D' : ''}</span></td>`;
+                }).join('')}
+              </tr>`).join('')}
+            <tr class="total"><td class="h">Total</td>${t.map(x => `<td>${x}</td>`).join('')}</tr>
+          </tbody>
+        </table></div>
+        <p class="sub" style="margin:8px 0 0">Small figures: tricks won / bid. D = dealer. Green = bid made.</p>
+        ${S.phase === 'play' ? `<div class="actions"><button id="undo" type="button">Undo last hand</button></div>` : ''}
+      </section>`;
+  }
+
+  function renderGame() {
+    if (S.phase === 'done') return renderDone();
+    const idx = S.hands.length;
+    const dealer = dealerOf(idx);
+    const c = S.cur;
+    const order = bidOrder(dealer);
+    let body = '';
+
+    if (c.step === 'bid') {
+      // the next player who hasn't bid, in order
+      const bidsIn = order.filter(p => c.bids[p] !== null).length;
+      const total = sum(c.bids);
+      const allIn = bidsIn === 4;
+      const othersIn = order.slice(0, 3).every(p => c.bids[p] !== null);
+      const forbidden = S.settings.hook && othersIn ? TRICKS - sum(order.slice(0, 3).map(p => c.bids[p])) : null;
+      const hookBroken = S.settings.hook && allIn && total === TRICKS;
+      body = `
+        <section class="card">
+          <h2>Hand ${idx + 1} of ${S.settings.hands} — Declarations</h2>
+          <p class="sub">${esc(S.players[dealer])} deals. Bidding goes clockwise from their left.</p>
+          ${order.map((p, k) => {
+            const v = c.bids[p];
+            const isDealer = p === dealer;
+            const note = isDealer && S.settings.hook && forbidden >= 0 && forbidden <= TRICKS
+              ? `<small>Dealer — can't bid ${forbidden}</small>` : (isDealer ? '<small>Dealer — bids last</small>' : `<small>Bids ${['1st','2nd','3rd'][k]}</small>`);
+            return `
+            <div class="player">
+              <div class="name"><b>${esc(S.players[p])}${isDealer ? '<span class="tag">D</span>' : ''}</b>${note}</div>
+              <div class="stepper">
+                <button type="button" data-bid="${p}" data-d="-1" ${v === null || v <= 0 ? (v === null ? '' : 'disabled') : ''} aria-label="Less">−</button>
+                <output>${v === null ? '–' : v}</output>
+                <button type="button" data-bid="${p}" data-d="1" ${v !== null && v >= TRICKS ? 'disabled' : ''} aria-label="More">+</button>
+              </div>
+            </div>`;
+          }).join('')}
+          <div class="status ${hookBroken ? 'warn' : ''}">
+            Total declared: <b>${total}</b> of ${TRICKS}${allIn && !hookBroken ? (total > TRICKS ? ' — over-bid' : ' — under-bid') : ''}
+            ${hookBroken ? `<br>The dealer must change their bid so the total isn't ${TRICKS}.` : ''}
+            ${!allIn ? `<br>Waiting for ${4 - bidsIn} more declaration${4 - bidsIn === 1 ? '' : 's'}.` : ''}
+          </div>
+        </section>
+        <button class="primary" id="toTrump" ${!allIn || hookBroken ? 'disabled' : ''}>Bids done — choose trumps</button>
+      `;
+    } else if (c.step === 'trump') {
+      const tb = topBidder(c.bids, dealer);
+      body = `
+        <section class="card">
+          <h2>Hand ${idx + 1} — Trumps</h2>
+          <p class="sub"><b>${esc(S.players[tb])}</b> bid highest (${c.bids[tb]}), chooses trumps and leads.</p>
+          <div class="suitpick">
+            ${SUITS.map(s => `<button type="button" data-trump="${s.id}" class="${c.trump === s.id ? 'sel' : ''}"><span class="${s.red ? 'red' : ''}" style="${s.id === 'N' ? 'font-size:1.1rem' : ''}">${s.sym}</span><small>${s.name}</small></button>`).join('')}
+          </div>
+          <div class="actions"><button type="button" id="backBid">← Change bids</button></div>
+        </section>
+        <button class="primary" id="toTricks" ${!c.trump ? 'disabled' : ''}>Play the hand — then enter tricks</button>
+      `;
+    } else {
+      const total = sum(c.tricks);
+      const ok = total === TRICKS;
+      body = `
+        <section class="card">
+          <h2>Hand ${idx + 1} — Tricks won ${suitLabel(c.trump)}</h2>
+          <p class="sub">Enter how many tricks each player actually took.</p>
+          ${order.map(p => {
+            const v = c.tricks[p];
+            const made = v === c.bids[p];
+            return `
+            <div class="player">
+              <div class="name"><b>${esc(S.players[p])}${p === dealer ? '<span class="tag">D</span>' : ''}</b>
+                <small>Bid ${c.bids[p]} · ${made ? `<span style="color:var(--good)">made +${handScore(c.bids[p], v)}</span>` : `scores ${v}`}</small></div>
+              <div class="stepper">
+                <button type="button" data-trick="${p}" data-d="-1" ${v <= 0 ? 'disabled' : ''} aria-label="Less">−</button>
+                <output>${v}</output>
+                <button type="button" data-trick="${p}" data-d="1" ${v >= TRICKS || total >= TRICKS ? 'disabled' : ''} aria-label="More">+</button>
+              </div>
+            </div>`;
+          }).join('')}
+          <div class="status ${ok ? 'ok' : ''}">Tricks entered: <b>${total}</b> of ${TRICKS}${ok ? ' ✓' : ` — ${TRICKS - total} left`}</div>
+          <div class="actions"><button type="button" id="backTrump">← Change trumps</button></div>
+        </section>
+        <button class="primary" id="score" ${!ok ? 'disabled' : ''}>Score hand ${idx + 1}</button>
+      `;
+    }
+
+    app.innerHTML = `<section class="card">${standingsHTML()}</section>${body}${scoreTableHTML()}`;
+    wireGame(dealer);
+  }
+
+  function wireGame(dealer) {
+    const c = S.cur;
+    app.querySelectorAll('[data-bid]').forEach(b => b.onclick = () => {
+      const p = +b.dataset.bid, d = +b.dataset.d;
+      const v = c.bids[p];
+      c.bids[p] = v === null ? (d > 0 ? 0 : 0) : Math.max(0, Math.min(TRICKS, v + d));
+      render();
+    });
+    app.querySelectorAll('[data-trick]').forEach(b => b.onclick = () => {
+      const p = +b.dataset.trick, d = +b.dataset.d;
+      c.tricks[p] = Math.max(0, Math.min(TRICKS, c.tricks[p] + d));
+      render();
+    });
+    app.querySelectorAll('[data-trump]').forEach(b => b.onclick = () => { c.trump = b.dataset.trump; render(); });
+    const on = (id, fn) => { const el = $('#' + id); if (el) el.onclick = fn; };
+    on('toTrump', () => { c.step = 'trump'; render(); });
+    on('backBid', () => { c.step = 'bid'; render(); });
+    on('toTricks', () => { c.step = 'tricks'; render(); });
+    on('backTrump', () => { c.step = 'trump'; render(); });
+    on('score', () => {
+      S.hands.push({ dealer, bids: [...c.bids], trump: c.trump, tricks: [...c.tricks] });
+      if (S.hands.length >= S.settings.hands) { S.phase = 'done'; S.cur = null; }
+      else newHand();
+      render();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    on('undo', () => {
+      if (!confirm('Undo the last scored hand? Its bids and tricks will be reloaded for editing.')) return;
+      const h = S.hands.pop();
+      S.cur = { bids: h.bids, trump: h.trump, tricks: h.tricks, step: 'tricks' };
+      render();
+    });
+  }
+
+  function renderDone() {
+    const t = totals();
+    const max = Math.max(...t);
+    const winners = [0,1,2,3].filter(p => t[p] === max).map(p => S.players[p]);
+    const madeCount = [0,1,2,3].map(p => S.hands.filter(h => h.bids[p] === h.tricks[p]).length);
+    app.innerHTML = `
+      <section class="card">
+        <div class="winner"><span class="trophy">🏆</span>${winners.map(esc).join(' & ')} ${winners.length > 1 ? 'tie' : 'wins'} with ${max}</div>
+        ${standingsHTML()}
+        <p class="sub" style="margin:12px 0 0;text-align:center">Bids made: ${S.players.map((n, p) => `${esc(n)} ${madeCount[p]}/${S.hands.length}`).join(' · ')}</p>
+        <div class="actions">
+          <button type="button" id="more">Play 4 more hands</button>
+          <button type="button" id="again">Rematch</button>
+        </div>
+      </section>
+      ${scoreTableHTML()}
+    `;
+    $('#more').onclick = () => { S.settings.hands += 4; S.phase = 'play'; newHand(); render(); };
+    $('#again').onclick = () => {
+      S.firstDealer = (S.firstDealer + 1) % 4;
+      S.hands = []; S.phase = 'play'; newHand(); render();
+    };
+  }
+
+  $('#menuNew').onclick = () => {
+    if (S.phase !== 'done' && S.hands.length && !confirm('Abandon this game and start a new one?')) return;
+    const players = S.players, settings = S.settings;
+    S = defaultState();
+    S.players = players; S.settings = settings;
+    render();
+  };
+
+  render();
+})();
+</script>
+</body>
+</html>
