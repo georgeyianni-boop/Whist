@@ -121,6 +121,14 @@
   .winner { text-align: center; font-size: 1.3rem; font-weight: 800; margin: 4px 0 12px; }
   .winner .trophy { font-size: 2.4rem; display: block; }
   .hidden { display: none !important; }
+  button.ed { padding: 2px 7px; margin-right: 6px; font-size: .85rem; line-height: 1.3; border-radius: 6px; color: var(--accent); }
+  .player.edit { flex-wrap: wrap; }
+  .player.edit .name { flex-basis: 100%; }
+  .pair { display: flex; gap: 14px; width: 100%; justify-content: space-between; }
+  .mini { display: flex; align-items: center; gap: 6px; }
+  .mini > span { font-size: .8rem; color: var(--muted); width: 30px; }
+  .mini .stepper button { width: 38px; height: 38px; }
+  .mini .stepper output { width: 26px; font-size: 1.15rem; }
   .tabs { display: flex; gap: 4px; background: var(--chip); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-bottom: 16px; }
   .tabs button { flex: 1; border: 0; background: none; padding: 9px; border-radius: 9px; color: var(--muted); font-weight: 600; }
   .tabs button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
@@ -223,7 +231,7 @@
         }
         return `<td>–${dTag}</td>`;
       }).join('');
-      return `<tr class="${cls}"><td class="h"><b>${i + 1}</b> · ${n} ${suitLabel(trump)}</td>${cells}</tr>`;
+      return `<tr class="${cls}"><td class="h">${i < played ? `<button type="button" class="ed" data-edit="${i}" aria-label="Edit hand ${i + 1}">✎</button>` : ''}<b>${i + 1}</b> · ${n} ${suitLabel(trump)}</td>${cells}</tr>`;
     }).join('');
     const t = totals();
     app.innerHTML = `
@@ -235,14 +243,63 @@
           <thead><tr><th style="text-align:left">Hand · cards</th>${S.players.map(n => `<th>${esc(n)}</th>`).join('')}</tr></thead>
           <tbody>${rows}<tr class="total"><td class="h">Total</td>${t.map(x => `<td>${x}</td>`).join('')}</tr></tbody>
         </table></div>
-        <p class="sub" style="margin:8px 0 0">Big number = points for that hand. Small: tricks won / bid · running total. D = dealer. Green = bid made.</p>
+        <p class="sub" style="margin:8px 0 0">Big number = points for that hand. Small: tricks won / bid · running total. D = dealer. Green = bid made. Tap ✎ to correct a hand.</p>
       </section>`;
+  }
+
+  // ---------- Editing a scored hand ----------
+  let editing = null; // { i, bids, tricks }
+
+  function renderEdit() {
+    const { i, bids, tricks } = editing;
+    const h = S.hands[i];
+    const N = h.cards ?? cardsFor(i);
+    const order = bidOrder(h.dealer);
+    const tTot = sum(tricks), bTot = sum(bids);
+    const ok = tTot === N;
+    const step = (kind, p, v) => `
+      <div class="mini"><span>${kind === 'b' ? 'Bid' : 'Won'}</span><div class="stepper">
+        <button type="button" data-e="${kind}" data-p="${p}" data-d="-1" ${v <= 0 ? 'disabled' : ''} aria-label="Less">−</button>
+        <output>${v}</output>
+        <button type="button" data-e="${kind}" data-p="${p}" data-d="1" ${v >= N ? 'disabled' : ''} aria-label="More">+</button>
+      </div></div>`;
+    app.innerHTML = `
+      <section class="card">
+        <h2>Edit hand ${i + 1} — ${N} card${N === 1 ? '' : 's'}</h2>
+        <div class="trumpbar">Trumps: ${suitLabel(h.trump)} <b>${suitName(h.trump)}</b></div>
+        ${order.map(p => `
+          <div class="player edit">
+            <div class="name"><b>${esc(S.players[p])}${p === h.dealer ? '<span class="tag">D</span>' : ''}</b>
+              <small>${tricks[p] === bids[p] ? `<span style="color:var(--good)">made · ${handScore(bids[p], tricks[p])} pts</span>` : `${handScore(bids[p], tricks[p])} pts`}</small></div>
+            <div class="pair">${step('b', p, bids[p])}${step('t', p, tricks[p])}</div>
+          </div>`).join('')}
+        <div class="status ${ok ? 'ok' : 'warn'}">
+          Tricks won: <b>${tTot}</b> of ${N}${ok ? ' ✓' : ` — must add up to ${N}`}
+          <br><span style="color:var(--muted)">Bids total ${bTot}${S.settings.hook && bTot === N ? ` (equals ${N} — not normally allowed)` : ''}</span>
+        </div>
+      </section>
+      <div class="actions" style="margin-top:0">
+        <button type="button" id="edCancel">Cancel</button>
+        <button type="button" class="primary" id="edSave" style="width:auto" ${ok ? '' : 'disabled'}>Save changes</button>
+      </div>`;
+    app.querySelectorAll('[data-e]').forEach(b => b.onclick = () => {
+      const arr = b.dataset.e === 'b' ? bids : tricks;
+      const p = +b.dataset.p;
+      arr[p] = Math.max(0, Math.min(N, arr[p] + +b.dataset.d));
+      renderEdit();
+    });
+    $('#edCancel').onclick = () => { editing = null; render(); };
+    $('#edSave').onclick = () => {
+      h.bids = [...bids]; h.tricks = [...tricks];
+      editing = null; render();
+    };
   }
 
   function render() {
     if (tab === 'play') setTabMemo();
     $('#menuNew').classList.toggle('hidden', S.phase === 'setup');
     if (S.phase === 'setup') renderSetup();
+    else if (editing) { renderEdit(); window.scrollTo({ top: 0 }); }
     else {
       if (tab === 'overview') renderOverview();
       else renderGame();
@@ -252,6 +309,11 @@
       </div>`);
       app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => {
         tab = b.dataset.tab; render(); window.scrollTo({ top: 0 });
+      });
+      app.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => {
+        const i = +b.dataset.edit, h = S.hands[i];
+        editing = { i, bids: [...h.bids], tricks: [...h.tricks] };
+        render();
       });
     }
     save();
@@ -333,7 +395,7 @@
           <tbody>
             ${S.hands.map((h, i) => `
               <tr>
-                <td class="h">${h.cards ?? cardsFor(i)} ${suitLabel(h.trump)}</td>
+                <td class="h"><button type="button" class="ed" data-edit="${i}" aria-label="Edit hand ${i + 1}">✎</button>${h.cards ?? cardsFor(i)} ${suitLabel(h.trump)}</td>
                 ${[0,1,2,3].map(p => {
                   const made = h.bids[p] === h.tricks[p];
                   return `<td class="${made ? 'made' : ''}"><b>${handScore(h.bids[p], h.tricks[p])}</b><span class="bt">${h.tricks[p]}/${h.bids[p]}${h.dealer === p ? ' D' : ''}</span></td>`;
@@ -342,7 +404,7 @@
             <tr class="total"><td class="h">Total</td>${t.map(x => `<td>${x}</td>`).join('')}</tr>
           </tbody>
         </table></div>
-        <p class="sub" style="margin:8px 0 0">Small figures: tricks won / bid. D = dealer. Green = bid made.</p>
+        <p class="sub" style="margin:8px 0 0">Small figures: tricks won / bid. D = dealer. Green = bid made. Tap ✎ to correct a hand.</p>
         ${S.phase === 'play' ? `<div class="actions"><button id="undo" type="button">Undo last hand</button></div>` : ''}
       </section>`;
   }
