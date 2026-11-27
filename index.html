@@ -146,7 +146,7 @@
   ];
   const TRICKS = 13;
   const trumpFor = i => {
-    const seq = S.settings.noTrumps ? ['H', 'C', 'D', 'S', 'N'] : ['H', 'C', 'D', 'S'];
+    const seq = ['H', 'C', 'D', 'S', 'N'];
     return seq[i % seq.length];
   };
   const suitName = id => (SUITS.find(x => x.id === id) || {}).name || '';
@@ -212,12 +212,11 @@
           <div><label for="bonus">Bonus for exact bid</label><input type="number" id="bonus" min="0" max="100" inputmode="numeric" value="${st.bonus}"></div>
         </div>
         <label class="check"><input type="checkbox" id="hook" ${st.hook ? 'checked' : ''}> Dealer can't make total bids equal 13</label>
-        <label class="check"><input type="checkbox" id="nt" ${st.noTrumps ? 'checked' : ''}> Include a no-trumps hand in the rotation</label>
         <details style="margin-top:14px">
           <summary>How scoring works</summary>
           <ul>
             <li>Each player is dealt 13 cards. Starting left of the dealer, everyone declares how many tricks they'll win. The dealer declares last.</li>
-            <li>Trumps rotate each hand: <span class="red">♥</span> Hearts, ♣ Clubs, <span class="red">♦</span> Diamonds, ♠ Spades (then No trumps, if included), and repeat.</li>
+            <li>Trumps rotate each hand: <span class="red">♥</span> Hearts, ♣ Clubs, <span class="red">♦</span> Diamonds, ♠ Spades, No trumps, and repeat.</li>
             <li>The deal passes to the left each hand, and the player left of the dealer leads.</li>
             <li>Score 1 point per trick won, plus the bonus if you win exactly what you declared.</li>
             <li>Highest total at the end wins.</li>
@@ -240,7 +239,6 @@
         hands: Math.max(1, Math.min(52, parseInt($('#hands').value) || 12)),
         bonus: Math.max(0, parseInt($('#bonus').value) || 0),
         hook: $('#hook').checked,
-        noTrumps: $('#nt').checked,
       };
       S.hands = [];
       S.phase = 'play';
