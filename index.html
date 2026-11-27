@@ -251,10 +251,12 @@
   function standingsHTML() {
     const t = totals();
     const max = Math.max(...t);
-    const anyPlayed = S.hands.length > 0;
+    const min = Math.min(...t);
+    const ranked = S.hands.length > 0 && max !== min;
+    const badge = p => !ranked ? '' : t[p] === max ? '⭐ ' : t[p] === min ? '🫏 ' : '';
     return `<div class="standings">${[0,1,2,3].map(p => `
-      <div class="standing ${anyPlayed && t[p] === max ? 'lead' : ''}">
-        <div class="n">${esc(S.players[p])}</div><div class="s">${t[p]}</div>
+      <div class="standing ${ranked && t[p] === max ? 'lead' : ''}">
+        <div class="n">${badge(p)}${esc(S.players[p])}</div><div class="s">${t[p]}</div>
       </div>`).join('')}</div>`;
   }
 
