@@ -58,6 +58,15 @@
   }
   header h1 { font-size: 1.15rem; margin: 0; letter-spacing: .01em; }
   header .suits { opacity: .85; margin-right: 6px; }
+  .sync { font-size: .75rem; opacity: .8; margin-top: 2px; }
+  .saved { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .saved:first-of-type { border-top: 0; }
+  .saved .info { flex: 1; min-width: 0; }
+  .saved .info b { display: block; font-size: .95rem; overflow-wrap: anywhere; }
+  .saved .info small { color: var(--muted); }
+  .saved button { padding: 8px 12px; }
+  .saved button.go { background: var(--felt); color: var(--felt-ink); border-color: transparent; font-weight: 600; }
+  .saved button.del { color: var(--bad); padding: 8px 10px; }
   header button { background: rgba(255,255,255,.15); color: inherit; border: 0; }
   main { max-width: 640px; margin: 0 auto; padding: 16px; padding-bottom: 48px; }
   .card {
@@ -145,7 +154,10 @@
 </head>
 <body>
 <header>
-  <h1><span class="suits">♠<span style="color:#fca5a5">♥</span>♣<span style="color:#fca5a5">♦</span></span> Declaration Whist</h1>
+  <div>
+    <h1><span class="suits">♠<span style="color:#fca5a5">♥</span>♣<span style="color:#fca5a5">♦</span></span> Declaration Whist</h1>
+    <div id="sync" class="sync">Saved on this device</div>
+  </div>
   <button id="menuNew" class="hidden" type="button">New game</button>
 </header>
 <main id="app"></main>
@@ -181,7 +193,145 @@
 
   let S;
   try { S = JSON.parse(localStorage.getItem(KEY)) || defaultState(); } catch { S = defaultState(); }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
+  // ---------- Saving: this device (localStorage) + cloud (artifact database) ----------
+  const newId = () => 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const bodyOf = st => JSON.stringify({ ...st, updatedAt: 0 });
+  const clone = o => JSON.parse(JSON.stringify(o));
+  if (S.phase !== 'setup' && !S.id) S.id = newId();
+  let lastBody = bodyOf(S);
+  let db = null, cloudOk = false, cloudGames = [];
+  let writing = false, writeAgain = false, writeTimer = null, retried = false;
+
+  const SYNC_TEXT = {
+    local: 'Saved on this device',
+    connecting: 'Connecting to cloud save…',
+    saving: 'Saving…',
+    saved: 'Saved to the cloud ✓',
+    offline: "Can't reach cloud save — saved on this device",
+    full: 'Cloud save is full — delete old games',
+  };
+  function setSync(k) { const el = $('#sync'); if (el) el.textContent = SYNC_TEXT[k]; }
+
+  function save() {
+    const body = bodyOf(S);
+    if (body === lastBody) return;
+    lastBody = body;
+    S.updatedAt = Date.now();
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
+    if (db && S.id && S.phase !== 'setup') {
+      setSync('saving');
+      clearTimeout(writeTimer);
+      writeTimer = setTimeout(flushCloud, 700);
+    }
+  }
+
+  async function flushCloud() {
+    clearTimeout(writeTimer); writeTimer = null;
+    if (!db || !S.id || S.phase === 'setup') return;
+    if (writing) { writeAgain = true; return; }
+    writing = true;
+    const st = clone(S);
+    try {
+      await db.doc('games/' + st.id).set({
+        state: st, updatedAt: st.updatedAt || Date.now(),
+        players: st.players, played: st.hands.length, phase: st.phase,
+      });
+      retried = false;
+      setSync('saved');
+    } catch (e) {
+      const code = e && e.code;
+      setSync(code === 'quota_exceeded' ? 'full' : 'offline');
+      if (!retried && code !== 'quota_exceeded' && code !== 'invalid_argument') {
+        retried = true;
+        setTimeout(flushCloud, 3000 + Math.random() * 2000);
+      }
+    } finally {
+      writing = false;
+      if (writeAgain) { writeAgain = false; flushCloud(); }
+    }
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && writeTimer) flushCloud();
+  });
+
+  function adopt(st) {
+    if (editing) return; // don't pull the rug from under an open editor
+    S = clone(st);
+    lastBody = bodyOf(S);
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {}
+    render();
+    setSync('saved');
+  }
+
+  // Bring in changes saved from another phone for the game open here.
+  function syncCurrent(first) {
+    if (!S.id || S.phase === 'setup') { if (first) setSync('saved'); return; }
+    const mine = cloudGames.find(g => g.id === S.id);
+    const localAt = S.updatedAt || 0;
+    if (mine && mine.updatedAt > localAt && !writing && !writeTimer) adopt(mine.state);
+    else if (first && (!mine || localAt > mine.updatedAt)) flushCloud();
+    else if (first) setSync('saved');
+  }
+
+  function totalsOf(st) {
+    return [0, 1, 2, 3].map(p => st.hands.reduce((a, h) =>
+      a + h.tricks[p] + (h.tricks[p] === h.bids[p] ? st.settings.bonus : 0), 0));
+  }
+
+  function renderSavedList() {
+    const box = $('#savedList');
+    if (!box) return;
+    const games = cloudGames.filter(g => g.state && g.id !== S.id);
+    if (!db || !cloudOk) {
+      box.innerHTML = db ? '<p class="sub" style="margin:0">Loading saved games…</p>'
+        : '<p class="sub" style="margin:0">Cloud save isn\'t available here, so games are kept on this device only.</p>';
+      return;
+    }
+    if (!games.length) { box.innerHTML = '<p class="sub" style="margin:0">No saved games yet. Games save automatically as you play.</p>'; return; }
+    box.innerHTML = games.map(g => {
+      const st = g.state, t = totalsOf(st);
+      const when = new Date(g.updatedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      let status;
+      if (st.phase === 'done') {
+        const max = Math.max(...t);
+        status = 'Finished · ' + st.players.filter((_, p) => t[p] === max).map(esc).join(' & ') + ' won';
+      } else status = `Hand ${st.hands.length + 1} of ${HANDS}`;
+      return `<div class="saved">
+        <div class="info"><b>${st.players.map((n, p) => `${esc(n)} ${t[p]}`).join(' · ')}</b><small>${status} · ${esc(when)}</small></div>
+        <button type="button" class="go" data-resume="${esc(g.id)}">${st.phase === 'done' ? 'View' : 'Resume'}</button>
+        <button type="button" class="del" data-delgame="${esc(g.id)}" aria-label="Delete game">✕</button>
+      </div>`;
+    }).join('');
+    box.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => {
+      const g = cloudGames.find(x => x.id === b.dataset.resume);
+      if (!g) return;
+      tab = 'play';
+      adopt(g.state);
+      window.scrollTo({ top: 0 });
+    });
+    box.querySelectorAll('[data-delgame]').forEach(b => b.onclick = async () => {
+      if (!confirm('Delete this saved game for good?')) return;
+      b.disabled = true;
+      try { await db.doc('games/' + b.dataset.delgame).delete(); }
+      catch { b.disabled = false; alert("Couldn't delete that game. Try again in a moment."); }
+    });
+  }
+
+  async function connectCloud() {
+    if (!window.claude || typeof window.claude.use !== 'function') { setSync('local'); renderSavedList(); return; }
+    setSync('connecting');
+    try { db = await window.claude.use('db'); } catch { db = null; }
+    if (!db) { setSync('local'); renderSavedList(); return; }
+    renderSavedList();
+    const timer = setTimeout(() => { if (!cloudOk) setSync('offline'); }, 10000);
+    db.collection('games').orderBy('updatedAt', 'desc').limit(50).onSnapshot(snap => {
+      cloudGames = snap.docs.filter(d => d.exists).map(d => ({ id: d.id, ...clone(d.data()) }));
+      const first = !cloudOk && !snap.metadata.fromCache;
+      if (first) { cloudOk = true; clearTimeout(timer); }
+      if (cloudOk) syncCurrent(first);
+      renderSavedList();
+    }, () => { clearTimeout(timer); setSync('offline'); });
+  }
 
   const $ = (sel, el = document) => el.querySelector(sel);
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -323,7 +473,11 @@
     const p = S.players, st = S.settings;
     app.innerHTML = `
       <section class="card">
-        <h2>Players</h2>
+        <h2>Saved games</h2>
+        <div id="savedList"></div>
+      </section>
+      <section class="card">
+        <h2>New game — players</h2>
         <p class="sub">Enter names in seating order, going clockwise round the table.</p>
         ${[0,1,2,3].map(i => `
           <label for="p${i}">Seat ${i + 1}</label>
@@ -366,10 +520,12 @@
         hook: $('#hook').checked,
       };
       S.hands = [];
+      S.id = newId();
       S.phase = 'play';
       newHand();
       render();
     };
+    renderSavedList();
   }
 
   function standingsHTML() {
@@ -539,12 +695,12 @@
     `;
     $('#again').onclick = () => {
       S.firstDealer = (S.firstDealer + 1) % 4;
-      S.hands = []; S.phase = 'play'; newHand(); render();
+      S.hands = []; S.id = newId(); S.phase = 'play'; newHand(); render();
     };
   }
 
   $('#menuNew').onclick = () => {
-    if (S.phase !== 'done' && S.hands.length && !confirm('Abandon this game and start a new one?')) return;
+    if (writeTimer) flushCloud();
     const players = S.players, settings = S.settings;
     S = defaultState();
     S.players = players; S.settings = settings;
@@ -552,6 +708,7 @@
   };
 
   render();
+  connectCloud();
 })();
 </script>
 </body>
