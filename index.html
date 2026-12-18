@@ -67,6 +67,14 @@
   .saved button { padding: 8px 12px; }
   .saved button.go { background: var(--felt); color: var(--felt-ink); border-color: transparent; font-weight: 600; }
   .saved button.del { color: var(--bad); padding: 8px 10px; }
+  .hbtns { display: flex; gap: 6px; flex-shrink: 0; }
+  @media (max-width: 420px) { header .suits { display: none; } header h1 { white-space: nowrap; } }
+  header button { padding: 8px 11px; font-size: .9rem; }
+  header button.on { background: rgba(255,255,255,.32); }
+  .stats th, .stats td { padding: 8px 4px; }
+  .stats td:first-child, .stats th:first-child { text-align: left; }
+  .stats td:first-child { font-weight: 600; max-width: 110px; overflow-wrap: anywhere; }
+  .medal { margin-right: 2px; }
   header button { background: rgba(255,255,255,.15); color: inherit; border: 0; }
   main { max-width: 640px; margin: 0 auto; padding: 16px; padding-bottom: 48px; }
   .card {
@@ -158,7 +166,10 @@
     <h1><span class="suits">♠<span style="color:#fca5a5">♥</span>♣<span style="color:#fca5a5">♦</span></span> Declaration Whist</h1>
     <div id="sync" class="sync">Saved on this device</div>
   </div>
-  <button id="menuNew" class="hidden" type="button">New game</button>
+  <div class="hbtns">
+    <button id="menuHist" type="button">History</button>
+    <button id="menuNew" class="hidden" type="button">New game</button>
+  </div>
 </header>
 <main id="app"></main>
 
@@ -278,17 +289,7 @@
       a + h.tricks[p] + (h.tricks[p] === h.bids[p] ? st.settings.bonus : 0), 0));
   }
 
-  function renderSavedList() {
-    const box = $('#savedList');
-    if (!box) return;
-    const games = cloudGames.filter(g => g.state && g.id !== S.id);
-    if (!db || !cloudOk) {
-      box.innerHTML = db ? '<p class="sub" style="margin:0">Loading saved games…</p>'
-        : '<p class="sub" style="margin:0">Cloud save isn\'t available here, so games are kept on this device only.</p>';
-      return;
-    }
-    if (!games.length) { box.innerHTML = '<p class="sub" style="margin:0">No saved games yet. Games save automatically as you play.</p>'; return; }
-    box.innerHTML = games.map(g => {
+  function gameRowHTML(g) {
       const st = g.state, t = totalsOf(st);
       const when = new Date(g.updatedAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
       let status;
@@ -298,15 +299,19 @@
       } else status = `Hand ${st.hands.length + 1} of ${HANDS}`;
       return `<div class="saved">
         <div class="info"><b>${st.players.map((n, p) => `${esc(n)} ${t[p]}`).join(' · ')}</b><small>${status} · ${esc(when)}</small></div>
-        <button type="button" class="go" data-resume="${esc(g.id)}">${st.phase === 'done' ? 'View' : 'Resume'}</button>
-        <button type="button" class="del" data-delgame="${esc(g.id)}" aria-label="Delete game">✕</button>
+        ${g.id === S.id && S.phase !== 'setup'
+          ? `<button type="button" class="go" data-resume="${esc(g.id)}">Open</button>`
+          : `<button type="button" class="go" data-resume="${esc(g.id)}">${st.phase === 'done' ? 'View' : 'Resume'}</button>
+        <button type="button" class="del" data-delgame="${esc(g.id)}" aria-label="Delete game">✕</button>`}
       </div>`;
-    }).join('');
+  }
+
+  function wireGameRows(box) {
     box.querySelectorAll('[data-resume]').forEach(b => b.onclick = () => {
       const g = cloudGames.find(x => x.id === b.dataset.resume);
       if (!g) return;
-      tab = 'play';
-      adopt(g.state);
+      tab = 'play'; view = 'game';
+      if (g.id === S.id) render(); else adopt(g.state);
       window.scrollTo({ top: 0 });
     });
     box.querySelectorAll('[data-delgame]').forEach(b => b.onclick = async () => {
@@ -317,6 +322,88 @@
     });
   }
 
+  function cloudNote() {
+    if (!db) return '<p class="sub" style="margin:0">Cloud save isn\'t available here, so games are kept on this device only.</p>';
+    if (!cloudOk) return '<p class="sub" style="margin:0">Loading saved games…</p>';
+    return '';
+  }
+
+  function renderSavedList() {
+    const box = $('#savedList');
+    if (!box) return;
+    const note = cloudNote();
+    if (note) { box.innerHTML = note; return; }
+    const games = cloudGames.filter(g => g.state && g.id !== S.id && g.state.phase !== 'done');
+    const done = cloudGames.filter(g => g.state && g.state.phase === 'done').length;
+    box.innerHTML = (games.length ? games.map(gameRowHTML).join('')
+      : '<p class="sub" style="margin:0">No unfinished games. Games save automatically as you play.</p>')
+      + (done ? `<button type="button" class="link" data-gohist>See ${done} finished game${done === 1 ? '' : 's'} and player stats →</button>` : '');
+    wireGameRows(box);
+    const h = box.querySelector('[data-gohist]');
+    if (h) h.onclick = () => { view = 'history'; render(); };
+  }
+
+  // ---------- History & stats ----------
+  let view = 'game';
+
+  function playerStats(games) {
+    const by = new Map();
+    for (const g of games) {
+      const st = g.state;
+      if (!st || !st.hands) continue;
+      const t = totalsOf(st), max = Math.max(...t);
+      st.players.forEach((name, p) => {
+        const key = String(name).trim().toLowerCase();
+        if (!key) return;
+        const r = by.get(key) || { name: String(name).trim(), games: 0, finished: 0, wins: 0, hands: 0, hits: 0, bidSum: 0, cardSum: 0 };
+        r.games++;
+        if (st.phase === 'done') { r.finished++; if (t[p] === max) r.wins++; }
+        for (const h of st.hands) {
+          r.hands++;
+          r.bidSum += h.bids[p];
+          r.cardSum += h.cards ?? 13;
+          if (h.bids[p] === h.tricks[p]) r.hits++;
+        }
+        by.set(key, r);
+      });
+    }
+    return [...by.values()].sort((a, b) =>
+      b.wins - a.wins || (b.wins / (b.finished || 1)) - (a.wins / (a.finished || 1)) || (b.hits / (b.hands || 1)) - (a.hits / (a.hands || 1)));
+  }
+
+  function renderHistory() {
+    const note = cloudNote();
+    const games = cloudGames.filter(g => g.state);
+    const finished = games.filter(g => g.state.phase === 'done');
+    const stats = playerStats(games);
+    const pct = (a, b) => b ? Math.round(100 * a / b) + '%' : '–';
+    const medals = ['🥇', '🥈', '🥉'];
+    app.innerHTML = `
+      <div class="actions" style="margin:0 0 16px"><button type="button" id="histBack">← Back to ${S.phase === 'setup' ? 'new game' : 'game'}</button></div>
+      <section class="card">
+        <h2>Player stats</h2>
+        <p class="sub">${finished.length} finished game${finished.length === 1 ? '' : 's'} · ${games.length - finished.length} unfinished. Players are matched by name.</p>
+        ${note || (!stats.length ? '<p class="sub" style="margin:0">No games yet.</p>' : `
+        <div class="tablewrap"><table class="stats">
+          <thead><tr><th>Player</th><th>Wins</th><th>Win %</th><th>Hit rate</th><th>Avg bid</th></tr></thead>
+          <tbody>${stats.map((r, i) => `<tr>
+            <td>${r.wins && i < 3 ? `<span class="medal">${medals[i]}</span>` : ''}${esc(r.name)}</td>
+            <td><b>${r.wins}</b><span class="bt">of ${r.finished}</span></td>
+            <td>${pct(r.wins, r.finished)}</td>
+            <td>${pct(r.hits, r.hands)}<span class="bt">${r.hits}/${r.hands}</span></td>
+            <td>${r.hands ? (r.bidSum / r.hands).toFixed(1) : '–'}<span class="bt">${r.hands ? pct(r.bidSum, r.cardSum) + ' of cards' : ''}</span></td>
+          </tr>`).join('')}</tbody>
+        </table></div>
+        <p class="sub" style="margin:8px 0 0">Wins count finished games only (a tie counts as a win for each). Hit rate = hands where the bid was made exactly, across every hand played. Avg bid = tricks declared per hand; the small figure shows it as a share of the cards dealt, since hand sizes vary.</p>`)}
+      </section>
+      <section class="card">
+        <h2>All games</h2>
+        <div id="histList">${note || (games.length ? games.map(gameRowHTML).join('') : '<p class="sub" style="margin:0">No games yet.</p>')}</div>
+      </section>`;
+    wireGameRows($('#histList'));
+    $('#histBack').onclick = () => { view = 'game'; render(); window.scrollTo({ top: 0 }); };
+  }
+
   async function connectCloud() {
     if (!window.claude || typeof window.claude.use !== 'function') { setSync('local'); renderSavedList(); return; }
     setSync('connecting');
@@ -324,12 +411,13 @@
     if (!db) { setSync('local'); renderSavedList(); return; }
     renderSavedList();
     const timer = setTimeout(() => { if (!cloudOk) setSync('offline'); }, 10000);
-    db.collection('games').orderBy('updatedAt', 'desc').limit(50).onSnapshot(snap => {
+    db.collection('games').orderBy('updatedAt', 'desc').limit(500).onSnapshot(snap => {
       cloudGames = snap.docs.filter(d => d.exists).map(d => ({ id: d.id, ...clone(d.data()) }));
       const first = !cloudOk && !snap.metadata.fromCache;
       if (first) { cloudOk = true; clearTimeout(timer); }
       if (cloudOk) syncCurrent(first);
-      renderSavedList();
+      if (view === 'history' && !editing) renderHistory();
+      else renderSavedList();
     }, () => { clearTimeout(timer); setSync('offline'); });
   }
 
@@ -447,8 +535,10 @@
 
   function render() {
     if (tab === 'play') setTabMemo();
-    $('#menuNew').classList.toggle('hidden', S.phase === 'setup');
-    if (S.phase === 'setup') renderSetup();
+    $('#menuNew').classList.toggle('hidden', S.phase === 'setup' || view === 'history');
+    $('#menuHist').classList.toggle('on', view === 'history');
+    if (view === 'history' && !editing) renderHistory();
+    else if (S.phase === 'setup') renderSetup();
     else if (editing) { renderEdit(); window.scrollTo({ top: 0 }); }
     else {
       if (tab === 'overview') renderOverview();
@@ -473,7 +563,7 @@
     const p = S.players, st = S.settings;
     app.innerHTML = `
       <section class="card">
-        <h2>Saved games</h2>
+        <h2>Unfinished games</h2>
         <div id="savedList"></div>
       </section>
       <section class="card">
@@ -698,6 +788,11 @@
       S.hands = []; S.id = newId(); S.phase = 'play'; newHand(); render();
     };
   }
+
+  $('#menuHist').onclick = () => {
+    view = view === 'history' ? 'game' : 'history';
+    render(); window.scrollTo({ top: 0 });
+  };
 
   $('#menuNew').onclick = () => {
     if (writeTimer) flushCloud();
