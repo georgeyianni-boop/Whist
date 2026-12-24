@@ -611,7 +611,7 @@
             <li>Hand 1 is the most cards each (13, or 52 ÷ players rounded down if that's fewer), then one fewer card each hand down to 1, then back up again.</li>
             <li>The dealer declares first, then everyone clockwise says how many tricks they'll win. The player on the dealer's right declares last.</li>
             <li>Trumps rotate each hand: <span class="red">♥</span> Hearts, ♣ Clubs, <span class="red">♦</span> Diamonds, ♠ Spades, No trumps, and repeat.</li>
-            <li>The deal passes to the left each hand, and the player left of the dealer leads.</li>
+            <li>The deal passes to the left each hand, and the dealer leads the first trick.</li>
             <li>Score 1 point per trick won, plus the bonus if you win exactly what you declared.</li>
             <li>Highest total at the end wins.</li>
           </ul>
@@ -711,14 +711,14 @@
         <section class="card">
           <h2>Hand ${idx + 1} of ${handsOf(S)} — ${N} card${N === 1 ? '' : 's'}</h2>
           <div class="trumpbar">Trumps: ${suitLabel(trump)} <b>${suitName(trump)}</b></div>
-          <p class="sub">${esc(S.players[dealer])} deals. They declare first; ${esc(S.players[order[order.length - 1]])} declares last. ${esc(S.players[order[1]])} leads.</p>
+          <p class="sub">${esc(S.players[dealer])} deals. They declare first and lead; ${esc(S.players[order[order.length - 1]])} declares last.</p>
           ${order.map((p, k) => {
             const v = c.bids[p];
             const isDealer = p === dealer;
             const isLast = k === order.length - 1;
             const note = isLast && S.settings.hook && forbidden !== null && forbidden >= 0 && forbidden <= N
               ? `<small>Declares last — can't bid ${forbidden}</small>`
-              : `<small>${isDealer ? 'Dealer — declares first' : isLast ? 'Declares last' : 'Declares ' + ordinal(k + 1)}</small>`;
+              : `<small>${isDealer ? 'Dealer — declares first and leads' : isLast ? 'Declares last' : 'Declares ' + ordinal(k + 1)}</small>`;
             return `
             <div class="player">
               <div class="name"><b>${esc(S.players[p])}${isDealer ? '<span class="tag">D</span>' : ''}</b>${note}</div>
