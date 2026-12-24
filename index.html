@@ -201,7 +201,11 @@
   const ordinal = k => k + (['th', 'st', 'nd', 'rd'][(k % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][k % 100] || 'th');
   const trumpFor = i => {
     const seq = ['H', 'C', 'D', 'S', 'N'];
-    return seq[i % seq.length];
+    const n = S.players.length;
+    // With 5 or 10 players the dealer and trump cycles line up, so each dealer
+    // would always get the same trumps. Skip one trump after every full round of deals.
+    const shift = n % seq.length === 0 ? Math.floor(i / n) : 0;
+    return seq[(i + shift) % seq.length];
   };
   const suitName = id => (SUITS.find(x => x.id === id) || {}).name || '';
 
@@ -610,7 +614,7 @@
           <ul>
             <li>Hand 1 is the most cards each (13, or 52 ÷ players rounded down if that's fewer), then one fewer card each hand down to 1, then back up again.</li>
             <li>The dealer declares first, then everyone clockwise says how many tricks they'll win. The player on the dealer's right declares last.</li>
-            <li>Trumps rotate each hand: <span class="red">♥</span> Hearts, ♣ Clubs, <span class="red">♦</span> Diamonds, ♠ Spades, No trumps, and repeat.</li>
+            <li>Trumps rotate each hand: <span class="red">♥</span> Hearts, ♣ Clubs, <span class="red">♦</span> Diamonds, ♠ Spades, No trumps, and repeat. With 5 or 10 players, the order skips one suit after each full round of deals so nobody always deals the same trumps.</li>
             <li>The deal passes to the left each hand, and the dealer leads the first trick.</li>
             <li>Score 1 point per trick won, plus the bonus if you win exactly what you declared.</li>
             <li>Highest total at the end wins.</li>
